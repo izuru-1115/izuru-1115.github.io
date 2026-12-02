@@ -1,0 +1,189 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大阪環状線ガチャ</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #f5f2ed;
+  font-family: -apple-system, sans-serif;
+  text-align: center;
+  color: #222;
+}
+main {
+  max-width: 480px;
+  margin: auto;
+  padding: 24px 16px;
+}
+h1 { font-size: 26px; }
+small { color: #777; letter-spacing: 3px; }
+.panel {
+  background: white;
+  border-radius: 24px;
+  padding: 20px;
+  margin: 20px 0;
+}
+svg { width: 100%; }
+button {
+  width: 100%;
+  padding: 18px;
+  border: 0;
+  border-radius: 14px;
+  background: #df432d;
+  color: white;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+}
+button:disabled { opacity: .5; }
+.reset {
+  background: #eee;
+  color: #444;
+  font-size: 14px;
+}
+label {
+  display: block;
+  margin: 20px 0;
+  font-size: 14px;
+}
+a { color: #df432d; }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 20px 0;
+}
+.chip {
+  padding: 8px;
+  background: #eee;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.done { background: #df432d; color: white; }
+#history { font-size: 13px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<main>
+<small>OSAKA LOOP LINE</small>
+<h1>大阪環状線ガチャ</h1>
+<div class="panel">
+<svg id="wheel" viewBox="0 0 360 360"></svg>
+<button id="draw" onclick="draw()">運命の駅を引く</button>
+<label>
+<input type="checkbox" id="unique" checked onchange="render()">
+一度出た駅を除外する
+</label>
+<a id="map" target="_blank" rel="noopener" hidden>
+Googleマップで駅周辺を見る
+</a>
+</div>
+<div class="panel">
+<strong id="count">0 / 19 駅</strong>
+<div class="chips" id="chips"></div>
+<p id="history"></p>
+<button class="reset" onclick="reset()">履歴をリセット</button>
+</div>
+</main>
+<script>
+const stations = [
+  "大阪","福島","野田","西九条","弁天町",
+  "大正","芦原橋","今宮","新今宮","天王寺",
+  "寺田町","桃谷","鶴橋","玉造","森ノ宮",
+  "大阪城公園","京橋","桜ノ宮","天満"
+];
+let records = [];
+let selected = -1;
+let busy = false;
+try {
+  const saved = JSON.parse(localStorage.getItem("osakaLoop"));
+  if (Array.isArray(saved)) {
+    records = saved.filter(i =>
+      Number.isInteger(i) && i >= 0 && i < 19
+    );
+    if (records.length) selected = records[records.length-1];
+  }
+} catch(e) {}
+function save() {
+  try {
+    localStorage.setItem("osakaLoop", JSON.stringify(records));
+  } catch(e) {}
+}
+function pool() {
+  return stations.map((s,i)=>i).filter(i=>
+    !document.getElementById("unique").checked ||
+    !records.includes(i)
+  );
+}
+function wheel(p) {
+  let html = '<circle cx="180" cy="180" r="108" fill="none" stroke="#df432d" stroke-width="12"/>';
+  stations.forEach((s,i)=>{
+    let a = i * Math.PI * 2 / 19;
+    let x = Math.sin(a);
+    let y = -Math.cos(a);
+    html += `<circle cx="${180+108*x}" cy="${180+108*y}" r="${p===i?9:5}" fill="${p===i?'#ffce40':'white'}" stroke="#df432d" stroke-width="2"/>`;
+    html += `<text x="${180+123*x}" y="${184+123*y}" text-anchor="${i===0?'middle':x>0?'start':'end'}" font-size="10" fill="#444">${s}</text>`;
+  });
+  html += `<text x="180" y="148" text-anchor="middle" font-size="11" fill="#888">NEXT STATION</text>`;
+  html += `<text x="180" y="190" text-anchor="middle" font-size="${p>=0&&stations[p].length>4?26:34}" font-weight="bold">${p<0?'？？？':stations[p]}</text>`;
+  document.getElementById("wheel").innerHTML = html;
+}
+function render() {
+  wheel(selected);
+  document.getElementById("count").textContent =
+    new Set(records).size + " / 19 駅";
+  document.getElementById("chips").innerHTML =
+    stations.map((s,i)=>
+      `<span class="chip ${records.includes(i)?'done':''}">${s}</span>`
+    ).join("");
+  document.getElementById("history").textContent =
+    records.length ? records.slice().reverse().map(i=>stations[i]).join(" ← ") : "まだ抽選していません";
+  document.getElementById("draw").disabled = busy || pool().length===0;
+  document.getElementById("draw").textContent =
+    pool().length ? "運命の駅を引く" : "全19駅制覇！";
+  let map = document.getElementById("map");
+  map.hidden = selected < 0;
+  if(selected>=0) map.href =
+    "https://www.google.com/maps/search/?api=1&query="+
+    encodeURIComponent("JR "+stations[selected]+"駅 大阪");
+}
+function draw() {
+  let choices = pool();
+  if(busy || !choices.length) return;
+  busy = true;
+  document.getElementById("draw").disabled = true;
+  document.getElementById("unique").disabled = true;
+  document.getElementById("map").hidden = true;
+  let target = choices[Math.floor(Math.random()*choices.length)];
+  let n = 0;
+  function spin() {
+    if(n++<22) {
+      wheel(choices[Math.floor(Math.random()*choices.length)]);
+      setTimeout(spin, 40+n*8);
+    } else {
+      selected = target;
+      records.push(target);
+      busy = false;
+      document.getElementById("unique").disabled = false;
+      save();
+      render();
+    }
+  }
+  spin();
+}
+function reset() {
+  if(busy) return;
+  records = [];
+  selected = -1;
+  save();
+  render();
+}
+render();
+</script>
+</body>
+</html>
